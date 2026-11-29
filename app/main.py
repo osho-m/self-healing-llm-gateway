@@ -106,7 +106,15 @@ def create_app(
             if settings.redis_url
             else MemoryStore()
         )
-    gateway = Gateway(policy, store, Metrics(), AuditLog(settings.audit_log_path), client=client, sleep=sleep)
+    gateway = Gateway(
+        policy,
+        store,
+        Metrics(),
+        AuditLog(settings.audit_log_path),
+        client=client,
+        sleep=sleep,
+        log_payloads=settings.log_payloads,
+    )
     if production:
         unserved = [
             tier

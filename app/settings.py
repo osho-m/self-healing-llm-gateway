@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Observability
     log_level: str = "INFO"
     log_json: bool = True
+    # Adds the caller's messages and the response text to each "request served" log line, for
+    # offline eval mining (eval-miner redacts PII on ingest). Off by default: logs then hold user content.
+    log_payloads: bool = False
     otel_exporter_otlp_endpoint: str | None = None
     otel_service_name: str = "llm-gateway"
     otel_sample_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
