@@ -27,7 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "pytest-cov>=5", "mypy>=1.11", "types-PyYAML"]
-space = ["gradio>=5.0,<7.0"]
+space = ["gradio>=6.0,<7.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "mock_provider*"]
