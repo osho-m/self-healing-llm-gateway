@@ -63,3 +63,13 @@ def test_setting_defaults_off():
     from app.settings import Settings
 
     assert Settings(environment="test").log_payloads is False
+
+
+def test_payloads_require_json_logging():
+    from pydantic import ValidationError
+
+    from app.settings import Settings
+
+    with pytest.raises(ValidationError, match="requires GATEWAY_LOG_JSON"):
+        Settings(environment="test", log_payloads=True, log_json=False)
+    assert Settings(environment="test", log_payloads=True, log_json=True).log_payloads is True

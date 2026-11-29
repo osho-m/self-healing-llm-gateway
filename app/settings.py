@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     health_checks_enabled: bool = True
 
     @model_validator(mode="after")
+    def _payloads_need_json(self) -> Settings:
+        # The text formatter drops `extra` fields, so payloads would be silently lost.
+        if self.log_payloads and not self.log_json:
+            raise ValueError("GATEWAY_LOG_PAYLOADS requires GATEWAY_LOG_JSON=true")
+        return self
+
+    @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.environment == "production":
             if not self.admin_api_key or len(self.admin_api_key) < 24:
