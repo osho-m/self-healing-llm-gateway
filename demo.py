@@ -118,7 +118,7 @@ async def send_request(prompt: str, tier: str, priority: str, request: gr.Reques
     except GatewayError as exc:
         return f"Gateway error {exc.status_code} ({exc.code}): {exc.message}", "none", exc.headers, health(gateway)
     meta = resp.x_gateway
-    served = f"{meta.provider} ({meta.served_model})" + ("  [fallback]" if meta.fallback_used else "")
+    served = f"{meta.provider} ({meta.served_model})" + (", via fallback" if meta.fallback_used else "")
     details = meta.model_dump() | {"usage": resp.usage.model_dump(), "headers": headers}
     return resp.choices[0].message.content, served, details, health(gateway)
 
@@ -140,47 +140,76 @@ async def run_probe(request: gr.Request) -> dict:
     return health(gateway)
 
 
+THEME = gr.themes.Base(
+    primary_hue="blue",
+    neutral_hue="slate",
+    font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
+    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"],
+    radius_size="sm",
+).set(block_title_text_weight="600", button_primary_text_color="white")
+
+CSS = """
+.gradio-container { max-width: 1180px !important; margin: 0 auto; }
+#intro { max-width: 72ch; }
+#intro h1 { letter-spacing: -0.02em; margin-bottom: 0.25rem; }
+#intro p, #intro li { line-height: 1.55; }
+.section-title h3 { margin: 0.25rem 0 0; font-size: 0.95rem; }
+.section-title p { margin: 0.15rem 0 0; color: var(--body-text-color-subdued); font-size: 0.875rem; }
+#served-by textarea { font-weight: 600; }
+::selection { background: #bfdbfe; color: #0f172a; }
+footer { display: none !important; }
+"""
+
 with gr.Blocks(title="Self-Healing LLM Gateway") as demo:
     gr.Markdown(
         """
-    # Self-Healing LLM Gateway
-    Every request goes through the gateway. It checks your rate limit, picks a model for the tier
-    you chose, retries if the model fails, and switches to the next model when one is down.
+# Self-Healing LLM Gateway
+Every request passes through the gateway: it checks your rate limit, picks a model for your tier,
+retries short failures, and moves to the next model when one is down.
 
-    **Three open-source models run in this Space:** SmolLM2-1.7B (economy), Qwen2.5-1.5B (balanced)
-    and Phi-3.5-mini (premium). Each tier falls back to the other two. No paid API is used.
+1. Send the prompt and note which model answers.
+2. Under **Break a model**, tick that model.
+3. Send again. The gateway retries, opens the circuit, and another model answers.
 
-    The first request can take a few seconds while a GPU is attached. If your free GPU time runs
-    out, the gateway fails over on its own.
-
-    Source: [github.com/osho-m/self-healing-llm-gateway](https://github.com/osho-m/self-healing-llm-gateway)
-    """
+Three open-source models run here on a shared GPU: SmolLM2-1.7B (economy), Qwen2.5-1.5B (balanced)
+and Phi-3.5-mini (premium). The first request can take a few seconds while a GPU attaches.
+[Source on GitHub](https://github.com/osho-m/self-healing-llm-gateway)
+""",
+        elem_id="intro",
     )
-    with gr.Row():
+    with gr.Row(equal_height=False):
         with gr.Column(scale=2):
-            prompt = gr.Textbox(
-                label="Prompt", value="In two sentences, what does a circuit breaker do in a web service?", lines=4
-            )
-            tier = gr.Dropdown(["balanced", "economy", "premium"], value="balanced", label="Tier")
-            priority = gr.Radio(["realtime", "batch"], value="realtime", label="Priority")
+            with gr.Group():
+                gr.Markdown("### Request", elem_classes="section-title", padding=True)
+                prompt = gr.Textbox(
+                    label="Prompt",
+                    value="In two sentences, what does a circuit breaker do in a web service?",
+                    lines=4,
+                )
+                with gr.Row():
+                    tier = gr.Dropdown(["balanced", "economy", "premium"], value="balanced", label="Tier")
+                    priority = gr.Radio(["realtime", "batch"], value="realtime", label="Priority")
             send = gr.Button("Send through gateway", variant="primary")
-            outages = gr.CheckboxGroup([cfg.name for cfg in LOCAL], label="Simulate an outage of")
-            probe = gr.Button("Run health check")
+            with gr.Group():
+                gr.Markdown(
+                    "### Break a model\nOnly your session is affected. Rate limits are shared by every visitor.",
+                    elem_classes="section-title",
+                    padding=True,
+                )
+                outages = gr.CheckboxGroup([cfg.name for cfg in LOCAL], label="Simulate an outage of")
+                status = gr.Textbox(label="What is happening", interactive=False, lines=2)
+            probe = gr.Button("Run health check", variant="secondary")
         with gr.Column(scale=3):
-            answer = gr.Textbox(label="Response", lines=6)
-            served_by = gr.Textbox(label="Served by")
-            metadata = gr.JSON(label="Routing, retries and usage")
-            status = gr.Textbox(label="What is happening")
-            health_view = gr.JSON(label="Model health and circuit state", value=health(_new_gateway()))
+            served_by = gr.Textbox(label="Served by", interactive=False, elem_id="served-by")
+            answer = gr.Textbox(label="Response", lines=6, interactive=False)
+            with gr.Accordion("Routing, retries and usage", open=True):
+                metadata = gr.JSON(show_label=False)
+            with gr.Accordion("Model health and circuit state", open=True):
+                health_view = gr.JSON(show_label=False, value=health(_new_gateway()))
     send.click(send_request, inputs=[prompt, tier, priority], outputs=[answer, served_by, metadata, health_view])
     outages.change(set_outages, inputs=outages, outputs=[status, health_view])
     probe.click(run_probe, outputs=health_view)
-    gr.Markdown(
-        "Try it: send a request, tick the model your tier starts with, and send again. The metadata shows "
-        "the failed attempts and which model answered instead. Your outage switches only affect you; rate "
-        "limits are shared by everyone using the Space."
-    )
 
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(theme=THEME, css=CSS)
