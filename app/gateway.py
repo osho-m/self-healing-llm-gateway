@@ -24,6 +24,7 @@ from app.schemas import ChatMessage, ChatRequest, ChatResponse, Choice, GatewayM
 from app.stores import Store, seconds_until_utc_midnight
 
 log = logging.getLogger(__name__)
+_PAYLOAD_MAX_CHARS = 8000
 _BACKGROUND_TASKS: set[asyncio.Task] = set()  # strong refs so close tasks are not GC'd mid-flight
 
 
@@ -54,8 +55,10 @@ class Gateway:
         audit: AuditLog,
         client: Any = None,
         sleep=asyncio.sleep,
+        log_payloads: bool = False,
     ) -> None:
         self.policy_manager, self.store, self.metrics, self.audit = policy, store, metrics, audit
+        self.log_payloads = log_payloads
         # aiohttp in production (scales with concurrency); tests inject httpx clients with MockTransport.
         self.client = client or AiohttpClient()
         self.faults = FaultInjector()
@@ -384,7 +387,7 @@ class Gateway:
             completion_t = result.completion_tokens or estimate_tokens(result.content)
             cost, utilization, headers = await self._settle(adm, provider, prompt_t, completion_t)
             latency = time.perf_counter() - adm.started
-            self._observe(adm, provider, latency)
+            self._observe(adm, provider, latency, content)
             resp = ChatResponse(
                 id=f"chatcmpl-{adm.request_id}",
                 created=int(time.time()),
@@ -437,25 +440,27 @@ class Gateway:
                 )
         return cost, utilization, headers
 
-    def _observe(self, adm: Admission, provider: str, latency: float) -> None:
+    def _observe(self, adm: Admission, provider: str, latency: float, response: str = "") -> None:
         tier = adm.req.model
         self.metrics.requests.labels(adm.team.team_id, tier, provider, "200", adm.req.priority).inc()
         self.metrics.latency.labels(tier, provider).observe(latency)
         if not adm.req.stream:
             # Streams record overhead at first byte instead (see _sse); total time includes generation.
             self.metrics.overhead.observe(max(0.0, latency - adm.provider_time))
-        log.info(
-            "request served",
-            extra={
-                "request_id": adm.request_id,
-                "team": adm.team.team_id,
-                "tier": tier,
-                "provider": provider,
-                "attempts": adm.attempts,
-                "latency_ms": round(latency * 1000, 2),
-                "stream": adm.req.stream,
-            },
-        )
+        extra = {
+            "request_id": adm.request_id,
+            "team": adm.team.team_id,
+            "tier": tier,
+            "provider": provider,
+            "attempts": adm.attempts,
+            "latency_ms": round(latency * 1000, 2),
+            "stream": adm.req.stream,
+        }
+        if self.log_payloads:
+            # The caller's own messages (before policy enrichment), capped so one request cannot flood logs.
+            extra["messages"] = [{"role": m.role, "content": m.content[:_PAYLOAD_MAX_CHARS]} for m in adm.req.messages]
+            extra["response"] = response[:_PAYLOAD_MAX_CHARS]
+        log.info("request served", extra=extra)
 
     # ------------------------------------------------------------------ streaming
 
@@ -615,7 +620,7 @@ class Gateway:
             }
             yield f"data: {json.dumps({'x_gateway': meta})}\n\n".encode()
             yield b"data: [DONE]\n\n"
-            self._observe(adm, provider, time.perf_counter() - adm.started)
+            self._observe(adm, provider, time.perf_counter() - adm.started, text)
         except ProviderError as err:
             if err.usage:  # the provider reported what it billed (e.g. a refusal): charge exactly that
                 self._price_usage(adapter, err)

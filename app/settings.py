@@ -34,12 +34,22 @@ class Settings(BaseSettings):
     # Observability
     log_level: str = "INFO"
     log_json: bool = True
+    # Adds the caller's messages and the response text to each "request served" log line, for
+    # offline eval mining (eval-miner redacts PII on ingest). Off by default: logs then hold user content.
+    log_payloads: bool = False
     otel_exporter_otlp_endpoint: str | None = None
     otel_service_name: str = "llm-gateway"
     otel_sample_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
 
     audit_log_path: str | None = "data/audit.log"
     health_checks_enabled: bool = True
+
+    @model_validator(mode="after")
+    def _payloads_need_json(self) -> Settings:
+        # The text formatter drops `extra` fields, so payloads would be silently lost.
+        if self.log_payloads and not self.log_json:
+            raise ValueError("GATEWAY_LOG_PAYLOADS requires GATEWAY_LOG_JSON=true")
+        return self
 
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
