@@ -175,7 +175,7 @@ def _svg(tier: str, rows: list[tuple], served: str | None, narrow: bool) -> str:
     if not narrow:
         parts.append(f'<text x="24" y="{mid - 12}" class="dg-label">Prompt</text>')
         parts.append(f'<text x="84" y="{bus_bottom + 22}" class="dg-small">Gateway bus</text>')
-    for i, (name, colour, width_px, dash, state, opened, tries, model) in enumerate(rows):
+    for i, (name, colour, width_px, dash, state, opened, tries, model, label) in enumerate(rows):
         y = top + i * row_h
         stroke = f'stroke="{colour}" stroke-width="{width_px}"{dash}'
         parts.append(
@@ -198,12 +198,12 @@ def _svg(tier: str, rows: list[tuple], served: str | None, narrow: bool) -> str:
         if narrow:  # name above the feeder, state under it
             parts.append(
                 f'<text x="{bus_x + 16}" y="{y - 26}" class="dg-label" style="fill:{text_colour}"{weight}>'
-                f"{escape(name)}</text>"
+                f"{escape(label)}</text>"
                 f'<text x="{bus_x + 16}" y="{y + 36}" class="dg-small" style="fill:{sub_colour}">{escape(state)}</text>'
             )
         else:
             parts.append(
-                f'<text x="384" y="{y - 6}" class="dg-label" style="fill:{text_colour}"{weight}>{escape(name)}</text>'
+                f'<text x="384" y="{y - 6}" class="dg-label" style="fill:{text_colour}"{weight}>{escape(label)}</text>'
                 f'<text x="384" y="{y + 17}" class="dg-small" style="fill:{sub_colour}">{escape(state)}</text>'
                 f'<text x="384" y="{y + 35}" class="dg-mono">{escape(model)}</text>'
             )
@@ -218,10 +218,10 @@ def diagram_html(tier: str, report: dict, meta: dict | None, down: list[str]) ->
     for name in policy.policy.tiers[tier]:
         tried = attempts.get(name, [])
         colour, width, dash, state, opened = _feeder_state(name, report.get(name, {}), tried, served, meta)
-        if name in down:
-            state += " · switched off"
+        label = f"{name} · switched off" if name in down else name  # on the name line, so the state never clips
         calls = sum(1 for kind in tried if not kind.startswith(SKIPPED))
-        rows.append((name, colour, width, dash, state, opened, calls, MODEL_IDS.get(name, "").split("/")[-1]))
+        model = MODEL_IDS.get(name, "").split("/")[-1]
+        rows.append((name, colour, width, dash, state, opened, calls, model, label))
     note = ""
     if served == "mock" and _out_of_gpu(report):
         note = (
