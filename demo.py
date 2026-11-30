@@ -148,8 +148,8 @@ def _feeder_state(name: str, info: dict, tried: list[str], served: str | None, m
 
 
 def _svg(tier: str, rows: list[tuple], served: str | None, narrow: bool) -> str:
-    row_h, top = (100, 80) if narrow else (74, 78)
-    width = 340 if narrow else 580
+    row_h, top = (100, 80) if narrow else (82, 80)
+    width = 340 if narrow else 640
     bus_x, feed_end = (44, 300) if narrow else (110, 370)
     brk_x = bus_x + (100 if narrow else 110)
     height = top + row_h * len(rows) + (-30 if narrow else 20)
@@ -196,9 +196,9 @@ def _svg(tier: str, rows: list[tuple], served: str | None, narrow: bool) -> str:
             )
         else:
             parts.append(
-                f'<text x="384" y="{y - 4}" class="dg-label" style="fill:{text_colour}"{weight}>{escape(name)}</text>'
-                f'<text x="384" y="{y + 16}" class="dg-small" style="fill:{sub_colour}">{escape(state)}</text>'
-                f'<text x="384" y="{y + 32}" class="dg-mono">{escape(model)}</text>'
+                f'<text x="384" y="{y - 6}" class="dg-label" style="fill:{text_colour}"{weight}>{escape(name)}</text>'
+                f'<text x="384" y="{y + 17}" class="dg-small" style="fill:{sub_colour}">{escape(state)}</text>'
+                f'<text x="384" y="{y + 35}" class="dg-mono">{escape(model)}</text>'
             )
     parts.append("</svg>")
     return "".join(parts)
@@ -212,7 +212,7 @@ def diagram_html(tier: str, report: dict, meta: dict | None, down: list[str]) ->
         tried = attempts.get(name, [])
         colour, width, dash, state, opened = _feeder_state(name, report.get(name, {}), tried, served, meta)
         if name in down:
-            state += " · switched off by you"
+            state += " · switched off"
         rows.append((name, colour, width, dash, state, opened, len(tried), MODEL_IDS.get(name, "").split("/")[-1]))
     note = ""
     if served == "mock" and _out_of_gpu(report):
@@ -227,15 +227,19 @@ def diagram_html(tier: str, report: dict, meta: dict | None, down: list[str]) ->
     return f'<div class="dg">{svgs}{note}</div>'
 
 
-def answer_html(meta: dict | None, error: str | None = None) -> str:
+def answer_html(meta: dict | None, text: str = "", error: str | None = None) -> str:
     if error:
-        return f'<div class="card"><p class="card-head fault">{escape(error)}</p></div>'
+        return f'<div class="card answer"><p class="card-head fault">{escape(error)}</p></div>'
     if not meta:
-        return '<div class="card"><p class="card-head muted">No request yet.</p></div>'
+        return (
+            '<div class="card answer"><p class="card-head muted">No request yet.</p>'
+            '<p class="answer-text muted">The answer appears here.</p></div>'
+        )
     model = MODEL_IDS.get(meta["provider"], meta.get("served_model", "")).split("/")[-1]
     via = ", via fallback" if meta.get("fallback_used") else ""
     return (
-        f'<div class="card"><p class="card-head">{escape(meta["provider"])} ({escape(model)}) answered{via}</p></div>'
+        f'<div class="card answer"><p class="card-head">{escape(meta["provider"])} ({escape(model)}) answered{via}</p>'
+        f'<p class="answer-text">{escape(text)}</p></div>'
     )
 
 
@@ -261,7 +265,7 @@ async def send_request(prompt: str, tier: str, priority: str, down: list[str], r
     if not prompt or not prompt.strip():
         report = health(gateway)
         empty = diagram_html(tier, report, None, down)
-        return answer_html(None, "Type a prompt first."), "", facts_html(None), empty, {}, report
+        return answer_html(None, error="Type a prompt first."), facts_html(None), empty, {}, report
     req = ChatRequest(model=tier, messages=[ChatMessage(role="user", content=prompt.strip())], priority=priority)
     try:
         adm = await gateway.admit(DEMO_TEAM, req)
@@ -270,8 +274,7 @@ async def send_request(prompt: str, tier: str, priority: str, down: list[str], r
         report = health(gateway)
         error = f"Gateway error {exc.status_code} ({exc.code}): {exc.message}"
         return (
-            answer_html(None, error),
-            "",
+            answer_html(None, error=error),
             facts_html(None),
             diagram_html(tier, report, None, down),
             exc.headers,
@@ -280,8 +283,7 @@ async def send_request(prompt: str, tier: str, priority: str, down: list[str], r
     details = resp.x_gateway.model_dump() | {"usage": resp.usage.model_dump(), "headers": headers}
     report = health(gateway)
     return (
-        answer_html(details),
-        resp.choices[0].message.content,
+        answer_html(details, resp.choices[0].message.content),
         facts_html(details),
         diagram_html(tier, report, details, down),
         details,
@@ -347,9 +349,9 @@ footer {{ display: none !important; }}
   .dg-narrow {{ display: block !important; }}
 }}
 .dg-cap {{ font: 500 12px 'JetBrains Mono', monospace; fill: {MUTED}; }}
-.dg-label {{ font: 600 16px 'Public Sans', sans-serif; fill: {INK}; }}
-.dg-small {{ font: 500 13px 'Public Sans', sans-serif; fill: {MUTED}; }}
-.dg-mono {{ font: 400 11px 'JetBrains Mono', monospace; fill: #8a9099; }}
+.dg-label {{ font: 600 18px 'Public Sans', sans-serif; fill: {INK}; }}
+.dg-small {{ font: 500 14px 'Public Sans', sans-serif; fill: {MUTED}; }}
+.dg-mono {{ font: 400 12px 'JetBrains Mono', monospace; fill: #8a9099; }}
 .dg-note {{ border-top: 1px solid #c9ccc4; margin: 0.5rem 0 0; padding-top: 0.5rem;
   font-size: 0.9rem; line-height: 1.5; }}
 .dg-hint {{ margin: 0.25rem 0 0; font-size: 0.85rem; color: {MUTED}; }}
@@ -362,6 +364,19 @@ footer {{ display: none !important; }}
   border-bottom: 1px solid #eceee8; }}
 .facts span {{ color: {MUTED}; }}
 .facts b {{ font-weight: 500; text-align: right; color: {INK}; }}
+#mast ol {{ margin: 0.4rem 0 0; padding-left: 1.2rem; color: {INK}; line-height: 1.6; }}
+.answer-text {{ margin: 0.5rem 0 0; white-space: pre-wrap; line-height: 1.55; color: {INK}; }}
+.o4 {{ align-items: stretch !important; }}
+.o4 > .fill {{ display: flex !important; flex-direction: column;
+  align-self: stretch !important; height: auto !important; }}
+.o4 > .fill > .html-container, .o4 > .fill .prose {{ flex: 1; display: flex; flex-direction: column; }}
+.o4 > .fill .card {{ flex: 1; }}
+@media (max-width: 640px) {{
+  #main-row {{ flex-direction: column; }}
+  #main-row > div {{ display: contents; }}
+  .o1, .form:has(.o1) {{ order: 1; }} .o2 {{ order: 2; }} .o4 {{ order: 3; flex-direction: column; }}
+  .o3, .form:has(.o3) {{ order: 4; }} .o5 {{ order: 5; }}
+}}
 .section {{ margin: 0.5rem 0 0; font-weight: 700; font-size: 0.95rem; }}
 .section-sub {{ margin: 0.1rem 0 0; color: {MUTED}; font-size: 0.85rem; }}
 """
@@ -369,45 +384,47 @@ footer {{ display: none !important; }}
 with gr.Blocks(title="Self-Healing LLM Gateway") as demo:
     gr.HTML(
         '<div id="mast"><h1>Self-Healing LLM Gateway</h1>'
-        "<p>Send a prompt, then break the model that answered and send again: the gateway retries, opens its "
-        "circuit breaker, and routes to the next model. Three open-source models run here on a shared GPU. "
+        "<p>A real LLM gateway in front of three open-source models. "
         '<a href="https://github.com/osho-m/self-healing-llm-gateway" target="_blank" rel="noopener">'
-        "Source on GitHub</a></p></div>"
+        "Source on GitHub</a></p>"
+        "<ol><li>Send a prompt.</li><li>Switch off the model that answered.</li>"
+        "<li>Send again and watch the line reroute.</li></ol></div>"
     )
-    with gr.Row(equal_height=False):
+    with gr.Row(equal_height=False, elem_id="main-row"):
         with gr.Column(scale=4, min_width=300):
             prompt = gr.Textbox(
-                label="Prompt", value="In two sentences, what does a circuit breaker do in a web service?", lines=3
+                label="Prompt",
+                value="In two sentences, what does a circuit breaker do in a web service?",
+                lines=3,
+                elem_classes="o1",
             )
-            tier = gr.Radio(["economy", "balanced", "premium"], value="balanced", label="Tier")
-            priority = gr.Radio(["realtime", "batch"], value="realtime", label="Priority")
-            send = gr.Button("Send through gateway", variant="primary")
+            tier = gr.Radio(["economy", "balanced", "premium"], value="balanced", label="Tier", elem_classes="o1")
+            priority = gr.Radio(["realtime", "batch"], value="realtime", label="Priority", elem_classes="o1")
+            send = gr.Button("Send through gateway", variant="primary", elem_classes="o1")
             gr.HTML(
                 '<p class="section">Break a model</p>'
-                '<p class="section-sub">Only your session is affected. Rate limits are shared by every visitor.</p>'
+                '<p class="section-sub">Only your session is affected. Rate limits are shared by every visitor.</p>',
+                elem_classes="o3",
             )
-            outages = gr.CheckboxGroup([cfg.name for cfg in LOCAL], label="Switch off", show_label=False)
-            status = gr.Textbox(label="What is happening", interactive=False, lines=2)
-            probe = gr.Button("Run health check", variant="secondary")
+            outages = gr.CheckboxGroup(
+                [cfg.name for cfg in LOCAL], label="Switch off", show_label=False, elem_classes="o3"
+            )
+            status = gr.Textbox(label="What is happening", interactive=False, lines=2, elem_classes="o3")
+            probe = gr.Button("Run health check", variant="secondary", elem_classes="o3")
         with gr.Column(scale=7):
             initial = health(_new_gateway())
-            diagram = gr.HTML(diagram_html("balanced", initial, None, []))
-            with gr.Row(equal_height=False):
-                with gr.Column(scale=3):
-                    served_by = gr.HTML(answer_html(None))
-                    answer = gr.Textbox(
-                        show_label=False, lines=5, interactive=False, placeholder="The answer appears here."
-                    )
-                with gr.Column(scale=2):
-                    facts = gr.HTML(facts_html(None))
-            with gr.Accordion("Raw routing, retries and usage (JSON)", open=False):
+            diagram = gr.HTML(diagram_html("balanced", initial, None, []), elem_classes="o2")
+            with gr.Row(equal_height=True, elem_classes="o4"):
+                served_by = gr.HTML(answer_html(None), elem_classes="fill")
+                facts = gr.HTML(facts_html(None), elem_classes="fill")
+            with gr.Accordion("Raw routing, retries and usage (JSON)", open=False, elem_classes="o5"):
                 metadata = gr.JSON(show_label=False)
-            with gr.Accordion("Raw model health and circuit state (JSON)", open=False):
+            with gr.Accordion("Raw model health and circuit state (JSON)", open=False, elem_classes="o5"):
                 health_view = gr.JSON(show_label=False, value=initial)
     send.click(
         send_request,
         inputs=[prompt, tier, priority, outages],
-        outputs=[served_by, answer, facts, diagram, metadata, health_view],
+        outputs=[served_by, facts, diagram, metadata, health_view],
     )
     outages.change(set_outages, inputs=[outages, tier], outputs=[status, diagram, health_view])
     tier.change(redraw, inputs=[tier, outages], outputs=diagram)

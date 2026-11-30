@@ -22,17 +22,17 @@ State is carried by line weight and dash as well as colour: served 5px solid, fa
 ## Type
 
 - UI: Public Sans (Google Fonts). Machine facts and the diagram caption: JetBrains Mono.
-- Masthead 1.7rem/800. Diagram labels 16px/600, state 13px, model ids 11px mono. Facts 12px mono.
+- Masthead 1.7rem/800. Diagram labels 18px/600, state 14px, model ids 12px mono. Facts 12px mono.
 
 ## Components
 
-- **Masthead**: title and one-paragraph instruction with the source link, 2px ink rule below.
+- **Masthead**: title, one line with the source link, three numbered steps, 2px ink rule below.
 - **Controls column**: prompt, tier radio, priority radio, Send through gateway, Break a model switches with status text, Run health check.
 - **Diagram**: wide SVG on desktop (labels right of each feeder, model id under), narrow SVG below 640px (name above the feeder, state under it). Hint before the first request; an honest note when the free GPU ran out and the mock answered.
-- **Answer card + response**: "{model} ({id}) answered, via fallback".
+- **Answer card**: "{model} ({id}) answered, via fallback" with the response text; equal height with the facts card.
 - **Facts card**: attempts, fallback_used, latency, tokens, cost, rate limit left.
 - **Raw JSON**: routing and health in closed accordions.
 
 ## Layout
 
-Max 1240px. Controls 4 : output 7 columns on desktop; single column on phones with controls first. Square corners, no shadows.
+Max 1240px. Controls 4 : output 7 columns on desktop. On phones: prompt, tier, priority and Send, then the diagram, the answer and facts, then Break a model and the raw JSON. Square corners, no shadows.
