@@ -143,12 +143,12 @@ def _feeder_state(name: str, info: dict, tried: list[str], served: str | None, m
     if calls:
         state = f"failed · {calls[-1]}" + (f" · {len(calls)} tries" if len(calls) > 1 else "")
         return FAULT, 3, ' stroke-dasharray="8 6"', state, True
+    if circuit == "half_open":  # current breaker state wins over a skip recorded earlier in the request
+        return HALF, 3, ' stroke-dasharray="3 5"', "circuit half-open · testing", True
     if tried:
         return FAULT, 3, ' stroke-dasharray="8 6"', f"skipped · {tried[-1]}", True
     if circuit == "open":
         return FAULT, 3, ' stroke-dasharray="8 6"', "circuit OPEN", True
-    if circuit == "half_open":
-        return HALF, 3, ' stroke-dasharray="3 5"', "circuit half-open · testing", True
     return GRAPHITE, 2, "", "standby", False
 
 
