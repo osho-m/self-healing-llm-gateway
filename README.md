@@ -50,7 +50,7 @@ How these were measured: [benchmarks](docs/benchmarks.md).
 
 ## See the healing
 
-In the [live demo](https://huggingface.co/spaces/oshom/self-healing-llm-gateway), send a request, then tick the model your tier uses under "Simulate an outage of" and send again. The gateway retries, then another model answers.
+In the [live demo](https://huggingface.co/spaces/oshom/self-healing-llm-gateway), send a request, then switch off the model that answered under "Break a model" and send again. The one-line diagram shows the gateway retrying, opening that model's circuit breaker, and routing to the next model.
 
 | A model answers | The model is down, so another model answers |
 | --- | --- |
