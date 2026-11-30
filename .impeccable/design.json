@@ -1,0 +1,10 @@
+{
+  "world": "one-line-diagram",
+  "seed": "seed:b7314ea72f15c06e",
+  "colors": {
+    "paper": "#f6f6f1", "surface": "#ffffff", "ink": "#1b1f24", "muted": "#5b616b", "rule": "#c9ccc4",
+    "rule-soft": "#eceee8", "live": "#1a7f37", "fault": "#c0392b", "half": "#b7791f", "standby": "#9aa0a8"
+  },
+  "fonts": { "ui": "Public Sans", "mono": "JetBrains Mono" },
+  "radius": { "all": "0" }
+}
