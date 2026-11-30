@@ -112,6 +112,8 @@ def health(gateway: Gateway) -> dict:
 INK, GRAPHITE, LIVE, FAULT, HALF, MUTED = "#1b1f24", "#9aa0a8", "#1a7f37", "#c0392b", "#b7791f", "#5b616b"
 MODEL_IDS = {p.name: p.model for p in policy.policy.providers}
 QUOTA_MARKERS = ("quota", "zerogpu", "runs limit")
+# Attempt records for models the gateway passed over without calling them.
+SKIPPED = ("circuit", "not configured", "not admitted", "no longer available")
 
 
 def _attempts_by_model(meta: dict | None) -> dict[str, list[str]]:
@@ -137,9 +139,12 @@ def _feeder_state(name: str, info: dict, tried: list[str], served: str | None, m
         if meta and meta.get("latency_ms") is not None:
             state += f" · {meta['latency_ms'] / 1000:.1f} s"
         return LIVE, 5, "", state, False
-    if tried:
-        state = f"failed · {tried[-1]}" + (f" · {len(tried)} tries" if len(tried) > 1 else "")
+    calls = [kind for kind in tried if not kind.startswith(SKIPPED)]
+    if calls:
+        state = f"failed · {calls[-1]}" + (f" · {len(calls)} tries" if len(calls) > 1 else "")
         return FAULT, 3, ' stroke-dasharray="8 6"', state, True
+    if tried:
+        return FAULT, 3, ' stroke-dasharray="8 6"', f"skipped · {tried[-1]}", True
     if circuit == "open":
         return FAULT, 3, ' stroke-dasharray="8 6"', "circuit OPEN", True
     if circuit == "half_open":
@@ -213,7 +218,8 @@ def diagram_html(tier: str, report: dict, meta: dict | None, down: list[str]) ->
         colour, width, dash, state, opened = _feeder_state(name, report.get(name, {}), tried, served, meta)
         if name in down:
             state += " · switched off"
-        rows.append((name, colour, width, dash, state, opened, len(tried), MODEL_IDS.get(name, "").split("/")[-1]))
+        calls = sum(1 for kind in tried if not kind.startswith(SKIPPED))
+        rows.append((name, colour, width, dash, state, opened, calls, MODEL_IDS.get(name, "").split("/")[-1]))
     note = ""
     if served == "mock" and _out_of_gpu(report):
         note = (
