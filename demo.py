@@ -142,9 +142,11 @@ def _feeder_state(name: str, info: dict, tried: list[str], served: str | None, m
     calls = [kind for kind in tried if not kind.startswith(SKIPPED)]
     if calls:
         state = f"failed · {calls[-1]}" + (f" · {len(calls)} tries" if len(calls) > 1 else "")
+        if circuit == "half_open":  # the cooldown ended while the fallback was still answering
+            state += " · now half-open"
         return FAULT, 3, ' stroke-dasharray="8 6"', state, True
     if circuit == "half_open":  # current breaker state wins over a skip recorded earlier in the request
-        return HALF, 3, ' stroke-dasharray="3 5"', "circuit half-open · testing", True
+        return HALF, 3, ' stroke-dasharray="3 5"', "circuit half-open · next call is a test", True
     if tried:
         return FAULT, 3, ' stroke-dasharray="8 6"', f"skipped · {tried[-1]}", True
     if circuit == "open":
