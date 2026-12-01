@@ -58,6 +58,16 @@ In the [live demo](https://huggingface.co/spaces/oshom/self-healing-llm-gateway)
 
 The demo runs three open-source models on a free Hugging Face GPU. When your free GPU time runs out, the gateway falls back to a simple built-in answer and the health panel says why.
 
+Other apps can call the same gateway through the Space's `chat` API. [FinSight AI](https://github.com/osho-m/finsight-ai) and [eval-miner](https://github.com/osho-m/eval-miner) use it for their LLM calls:
+
+```python
+from gradio_client import Client
+
+client = Client("oshom/self-healing-llm-gateway", hf_token="hf_...")  # GPU time counts against this account
+result = client.predict([{"role": "user", "content": "What is a circuit breaker?"}], "balanced", 256, api_name="/chat")
+# {"content": "...", "served_model": "Qwen/Qwen2.5-1.5B-Instruct", "fallback_used": false, "mock": false, ...}
+```
+
 ## Tech stack
 
 Python, FastAPI, aiohttp, Redis (Lua scripts), Hugging Face Transformers, Ollama, Docker, Prometheus, Grafana, OpenTelemetry, Jaeger, GitHub Actions, Gradio.
