@@ -29,6 +29,7 @@ log = logging.getLogger("demo")
 
 policy = PolicyManager("config/policy.space.yml")
 DEMO_TEAM = policy.team("demo")
+API_TEAM = policy.team("api")
 LOCAL = [p for p in policy.policy.providers if p.kind == "local"]  # provider configs, in policy order
 MAX_NEW_TOKENS = 256
 MAX_SESSIONS = 256
@@ -98,6 +99,40 @@ def gateway_for(request: gr.Request | None) -> Gateway:
         else:
             _sessions.move_to_end(key)
     return gateway
+
+
+_api_gateway = _new_gateway()
+
+
+async def chat_api(messages: list[dict], tier: str = "balanced", max_tokens: int = 256) -> dict:
+    """JSON endpoint for other apps: OpenAI-style messages in, the answer and its routing out.
+
+    ``mock`` is true when every model failed and the deterministic mock answered, so callers
+    can treat that answer as unavailable instead of showing it as model output.
+    """
+    try:
+        req = ChatRequest(
+            model=tier,
+            messages=[ChatMessage(**m) for m in messages],
+            max_tokens=min(int(max_tokens), MAX_NEW_TOKENS),
+        )
+    except (TypeError, ValueError) as exc:
+        return {"error": f"invalid request: {exc}"}
+    try:
+        adm = await _api_gateway.admit(API_TEAM, req)
+        resp, _ = await _api_gateway.complete(adm)
+    except GatewayError as exc:
+        return {"error": f"{exc.status_code} {exc.code}: {exc.message}"}
+    meta = resp.x_gateway
+    return {
+        "content": resp.choices[0].message.content,
+        "served_model": meta.served_model,
+        "provider": meta.provider,
+        "fallback_used": meta.fallback_used,
+        "attempts": meta.attempts,
+        "mock": meta.provider == "mock",
+        "latency_ms": meta.latency_ms,
+    }
 
 
 def health(gateway: Gateway) -> dict:
@@ -437,6 +472,7 @@ with gr.Blocks(title="Self-Healing LLM Gateway") as demo:
     outages.change(set_outages, inputs=[outages, tier], outputs=[status, diagram, health_view])
     tier.change(redraw, inputs=[tier, outages], outputs=diagram)
     probe.click(run_probe, inputs=[tier, outages], outputs=[diagram, health_view])
+    gr.api(chat_api, api_name="chat")
 
 
 if __name__ == "__main__":

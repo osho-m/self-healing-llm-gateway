@@ -42,6 +42,15 @@ teams:
     daily_budget_usd: 1.0
     enrichment:
       system_prompt: "You are a concise assistant. Answer in at most three sentences."
+  # Other apps (FinSight AI, eval-miner) call the `chat` API endpoint. They send their own
+  # system prompt, so this team adds none.
+  - team_id: api
+    name: App clients
+    api_keys: [api-demo-key]
+    allowed_tiers: [economy, balanced, premium]
+    requests_per_minute: 20
+    tokens_per_minute: 40000
+    daily_budget_usd: 1.0
 
 resilience:
   max_retries: 1
