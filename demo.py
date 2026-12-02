@@ -464,14 +464,19 @@ with gr.Blocks(title="Self-Healing LLM Gateway") as demo:
                 metadata = gr.JSON(show_label=False)
             with gr.Accordion("Raw model health and circuit state (JSON)", open=False, elem_classes="o5"):
                 health_view = gr.JSON(show_label=False, value=initial)
+    # The UI events stay out of the public API: `chat` below is the one documented endpoint, and an
+    # API client calling the UI handlers with missing inputs only produced tracebacks in the Space logs.
     send.click(
         send_request,
         inputs=[prompt, tier, priority, outages],
         outputs=[served_by, facts, diagram, metadata, health_view],
+        api_visibility="private",
     )
-    outages.change(set_outages, inputs=[outages, tier], outputs=[status, diagram, health_view])
-    tier.change(redraw, inputs=[tier, outages], outputs=diagram)
-    probe.click(run_probe, inputs=[tier, outages], outputs=[diagram, health_view])
+    outages.change(
+        set_outages, inputs=[outages, tier], outputs=[status, diagram, health_view], api_visibility="private"
+    )
+    tier.change(redraw, inputs=[tier, outages], outputs=diagram, api_visibility="private")
+    probe.click(run_probe, inputs=[tier, outages], outputs=[diagram, health_view], api_visibility="private")
     gr.api(chat_api, api_name="chat")
 
 
