@@ -44,7 +44,7 @@ A circuit breaker opens when a model keeps failing, so traffic moves to the next
 | Speed-up from one fix | 83 to 463 requests per second, after replacing a slow HTTP client |
 | Real model outage | The gateway switched to the backup model and switched back when the model returned |
 | Live demo | Qwen2.5-1.5B answered in 3.3 s. With Qwen down, Phi-3.5-mini answered in 4.4 s |
-| Tests | 117 tests on Python 3.11 to 3.13, run on every change |
+| Tests | 120 tests on Python 3.11 to 3.13, run on every change |
 
 How these were measured: [benchmarks](docs/benchmarks.md).
 
